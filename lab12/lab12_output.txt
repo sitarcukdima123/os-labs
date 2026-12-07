@@ -1,0 +1,71 @@
+===== PART 1: producer and consumer =====
+
+$ gcc -Wall -pthread -o prodcons prodcons.c && ./prodcons
+put  1   (items in buffer: 1)
+put  2   (items in buffer: 2)
+put  3   (items in buffer: 3)
+put  4   (items in buffer: 4)
+      take 1   (items in buffer: 3)
+put  5   (items in buffer: 4)
+      take 2   (items in buffer: 3)
+put  6   (items in buffer: 4)
+      take 3   (items in buffer: 3)
+put  7   (items in buffer: 4)
+      take 4   (items in buffer: 3)
+put  8   (items in buffer: 4)
+      take 5   (items in buffer: 3)
+      take 6   (items in buffer: 2)
+      take 7   (items in buffer: 1)
+      take 8   (items in buffer: 0)
+
+$ gcc -Wall -pthread -DSWAPPED -o prodcons_swapped prodcons.c && timeout 5 ./prodcons_swapped; echo "exit code: $?"
+put  1   (items in buffer: 1)
+put  2   (items in buffer: 2)
+put  3   (items in buffer: 3)
+put  4   (items in buffer: 4)
+exit code: 124
+
+===== PART 2: condition variable =====
+
+$ gcc -Wall -pthread -o condvar condvar.c && ./condvar
+A: put message 1
+C: took a message, messages left: 0
+A: put message 2
+B: took a message, messages left: 0
+main: messages at the end: 0
+
+$ gcc -Wall -pthread -DUSE_IF -o condvar_if condvar.c && ./condvar_if
+A: put message 1
+C: took a message, messages left: 0
+B: took a message, messages left: -1
+A: put message 2
+main: messages at the end: 0
+
+===== PART 3: readers and writers =====
+
+$ gcc -Wall -pthread -o readers readers.c && ./readers
+reader 1 reads 0   (readers inside: 1)
+reader 2 reads 0   (readers inside: 2)
+reader 3 reads 0   (readers inside: 3)
+writer 1 writes 1  (readers inside: 0)
+writer 2 writes 2  (readers inside: 0)
+
+===== PART 4: deadlock =====
+
+$ gcc -Wall -pthread -DSTUCK -o deadlock_stuck deadlock.c && timeout 5 ./deadlock_stuck; echo "exit code: $?"
+one: took A
+two: took B
+exit code: 124
+
+$ gcc -Wall -pthread -o deadlock deadlock.c && timeout 5 ./deadlock; echo "exit code: $?"
+one: took A
+one: took B, working
+two: took A
+two: took B, working
+main: both threads finished
+exit code: 0
+
+$ gcc -Wall -pthread -DSTUCK -DNOSLEEP -o deadlock_nosleep deadlock.c
+
+$ for i in $(seq 1 20); do timeout 2 ./deadlock_nosleep > /dev/null; printf "%s " $?; done; echo
+124 124 124 124 124 124 0 124 124 124 124 124 124 124 124 124 124 124 124 124 

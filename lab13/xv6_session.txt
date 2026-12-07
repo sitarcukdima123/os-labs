@@ -1,0 +1,76 @@
+$ semtest
+parent: 20 ticks passed, now sem_up(0)
+child: woke up after 20 ticks, after the parent
+ping 1
+    pong 1
+ping 2
+    pong 2
+ping 3
+    pong 3
+bad ids: sem_init(8,1)=-1 sem_down(-1)=-1 sem_up(100)=-1
+semtest: OK
+$ mix
+OOOOOOOOOOOxOxOxxxxxxxxxxxxOxOOxxxxOOOOOxOxOxxOxx
+O
+OOOOOOOOOOOOOOOxOOOxOOOOxOOxO
+xOxxOxxxOOxxOOxxxOOxxOxxxOOOxxOxOxxO
+xOOxxxOxxxOOxxxOOxxxxxOOOxxx
+xxOOOOxxxxx
+OOxOxxxxOxxOOOOxOOxxxOOxOOxxxOOOOOxOO
+OxOxxOOxxOOOOxxOOxOOOOOOOOxO
+OOOOxxOO
+xxxxxxxxxxxxxxxxxxxxxxx
+$ mix
+OOOOOOOOOOOOOOOxOxOOxxxxOOxOOOxOxO
+xxOOOxxOOOOOOOxOOOxOOOOOOxxxxxxOxxxx
+xxxxxxxOOxxxxxxxOOxOx
+xxOxxOxxxxx
+xxxxxxxxOxxxxxxxxxxOOxOOxOOxOOOxxxx
+xxxxxxxxxxxxxxxxOOxOxxxOxOOxOxOOOOOO
+OOxx
+xxxxxxxxxxxOxxxxxxxxxxxxxx
+OOOOOOOOOOOOOOOOOOOOOO
+OOOOOOOOOOOOOOOOOOOOOOOOO
+$ mix lock
+OOOOOOOOOOOOOOOOOOOOOOOOO
+OOOOOOOOOOOOOOOOOOOOOOOOO
+OOOOOOOOOOOOOOOOOOOOOOOOO
+OOOOOOOOOOOOOOOOOOOOOOOOO
+OOOOOOOOOOOOOOOOOOOOOOOOO
+xxxxxxxxxxxxxxxxxxxxxxxxx
+xxxxxxxxxxxxxxxxxxxxxxxxx
+xxxxxxxxxxxxxxxxxxxxxxxxx
+xxxxxxxxxxxxxxxxxxxxxxxxx
+xxxxxxxxxxxxxxxxxxxxxxxxx
+$ trace 117440512 semtest
+12: syscall sem_init -> 0
+parent: 20 ticks passed, now sem_up(0)
+12: syscall sem_up -> 0
+13: syscall sem_down -> 0
+child: woke up after 20 ticks, after the parent
+12: syscall sem_init -> 0
+12: syscall sem_init -> 0
+12: syscall sem_down -> 0
+ping 1
+12: syscall sem_up -> 0
+14: syscall sem_down -> 0
+    pong 1
+14: syscall sem_up -> 0
+12: syscall sem_down -> 0
+ping 2
+12: syscall sem_up -> 0
+14: syscall sem_down -> 0
+    pong 2
+14: syscall sem_up -> 0
+12: syscall sem_down -> 0
+ping 3
+12: syscall sem_up -> 0
+14: syscall sem_down -> 0
+    pong 3
+14: syscall sem_up -> 0
+12: syscall sem_init -> -1
+12: syscall sem_down -> -1
+12: syscall sem_up -> -1
+bad ids: sem_init(8,1)=-1 sem_down(-1)=-1 sem_up(100)=-1
+semtest: OK
+$ 

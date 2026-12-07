@@ -1,0 +1,4 @@
+$ semtest
+3 semtest: unknown sys call 24
+semtest: sem_init failed
+$ 

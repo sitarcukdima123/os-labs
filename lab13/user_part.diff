@@ -1,0 +1,49 @@
+diff --git a/Makefile b/Makefile
+index a1e5f53..b3d7090 100644
+--- a/Makefile
++++ b/Makefile
+@@ -146,6 +146,8 @@ UPROGS=\
+ 	$U/_run\
+ 	$U/_pingpong\
+ 	$U/_trace\
++	$U/_semtest\
++	$U/_mix\
+ 	$U/_mkdir\
+ 	$U/_rm\
+ 	$U/_sh\
+diff --git a/kernel/syscall.h b/kernel/syscall.h
+index f66fb28..f347cba 100644
+--- a/kernel/syscall.h
++++ b/kernel/syscall.h
+@@ -22,3 +22,6 @@
+ #define SYS_close  21
+ #define SYS_sync   22
+ #define SYS_trace  23
++#define SYS_sem_init 24
++#define SYS_sem_down 25
++#define SYS_sem_up   26
+diff --git a/user/user.h b/user/user.h
+index b8002ab..6085a31 100644
+--- a/user/user.h
++++ b/user/user.h
+@@ -26,6 +26,9 @@ int pause(int);
+ int uptime(void);
+ int sync(void);
+ int trace(int);
++int sem_init(int, int);  // lab 13: id 0..7, start value
++int sem_down(int);       // lab 13: take one unit or sleep
++int sem_up(int);         // lab 13: give one unit back
+ 
+ // ulib.c
+ int stat(const char *, struct stat *);
+diff --git a/user/usys.pl b/user/usys.pl
+index f9185b5..4c77cee 100755
+--- a/user/usys.pl
++++ b/user/usys.pl
+@@ -44,3 +44,6 @@ entry("pause");
+ entry("uptime");
+ entry("sync");
+ entry("trace");
++entry("sem_init");
++entry("sem_down");
++entry("sem_up");

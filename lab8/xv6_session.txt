@@ -1,0 +1,63 @@
+$ run
+parent: my pid is 3
+child: my pid is 4
+hello from the child
+parent: child 4 exited with status 0
+$ run ls
+parent: my pid is 5
+child: my pid is 6
+.              1 1 1024
+..             1 1 1024
+README         2 2 2441
+cat            2 3 35408
+echo           2 4 34344
+forktest       2 5 17312
+grep           2 6 42768
+init           2 7 34800
+kill           2 8 34272
+ln             2 9 34064
+ls             2 10 41552
+sleep          2 11 34064
+args           2 12 34056
+mystat         2 13 34992
+find           2 14 37008
+run            2 15 34664
+pingpong       2 16 36256
+mkdir          2 17 34312
+rm             2 18 34296
+sh             2 19 56136
+stressfs       2 20 35192
+usertests      2 21 202616
+grind          2 22 50536
+wc             2 23 36368
+zombie         2 24 33680
+logstress      2 25 36216
+forphan        2 26 35080
+dorphan        2 27 34520
+sync           2 28 33744
+console        3 29 0
+parent: child 6 exited with status 0
+$ run nosuchprog
+parent: my pid is 7
+child: my pid is 8
+run: exec nosuchprog failed
+parent: child 8 exited with status 127
+$ run echo a b c
+parent: my pid is 9
+child: my pid is 10
+a b c
+parent: child 10 exited with status 0
+$ pingpong
+12: received ping
+11: received pong
+$ pingpong
+14: received ping
+13: received pong
+$ pingpong | cat
+18: received ping
+16: received pong
+$ pingpong 1000
+1000 round trips in 2 ticks
+$ pingpong 10000
+10000 round trips in 25 ticks
+$ 

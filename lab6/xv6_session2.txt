@@ -1,0 +1,23 @@
+$ mkdir a
+$ mkdir a/b
+$ echo x > a/b/r2
+$ echo y > a/r2
+$ ln cat r2
+$ find . r2
+./a/b/r2
+./a/r2
+./r2
+$ find a b
+a/b
+$ find . r2 -i
+./a/b/r2  [inode 30]
+./a/r2  [inode 31]
+./r2  [inode 3]
+$ mystat cat r2 a/r2 a/b/r2
+cat: type=file ino=3 nlink=2 size=35408
+r2: type=file ino=3 nlink=2 size=35408
+a/r2: type=file ino=31 nlink=1 size=2
+a/b/r2: type=file ino=30 nlink=1 size=2
+$ find . nothing
+$ find README r2
+$ 

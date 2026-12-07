@@ -1,0 +1,6 @@
+
+$ grep -n -A3 "^sem_down:" user/usys.S
+124:sem_down:
+125- li a7, SYS_sem_down
+126- ecall
+127- ret

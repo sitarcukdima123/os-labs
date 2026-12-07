@@ -1,0 +1,165 @@
+diff --git a/Makefile b/Makefile
+index 5286019..a1e5f53 100644
+--- a/Makefile
++++ b/Makefile
+@@ -145,6 +145,7 @@ UPROGS=\
+ 	$U/_find\
+ 	$U/_run\
+ 	$U/_pingpong\
++	$U/_trace\
+ 	$U/_mkdir\
+ 	$U/_rm\
+ 	$U/_sh\
+diff --git a/kernel/proc.c b/kernel/proc.c
+index 31f23a3..a31dea6 100644
+--- a/kernel/proc.c
++++ b/kernel/proc.c
+@@ -163,6 +163,7 @@ freeproc(struct proc *p)
+   p->pagetable = 0;
+   p->sz = 0;
+   p->pid = 0;
++  p->trace_mask = 0; // lab 10
+   p->name[0] = 0;
+   p->chan = 0;
+   p->killed = 0;
+@@ -274,6 +275,7 @@ kfork(void)
+     return -1;
+   }
+   np->sz = p->sz;
++  np->trace_mask = p->trace_mask; // lab 10: the child inherits the mask
+ 
+   // copy saved user registers.
+   *(np->trapframe) = *(p->trapframe);
+diff --git a/kernel/proc.h b/kernel/proc.h
+index 5603697..01a9eec 100644
+--- a/kernel/proc.h
++++ b/kernel/proc.h
+@@ -101,4 +101,5 @@ struct proc {
+   struct file *ofile[NOFILE];  // Open files
+   struct inode *cwd;           // Current directory
+   char name[16];               // Process name (debugging)
++  int trace_mask;              // lab 10: bit N on = print system call N
+ };
+diff --git a/kernel/syscall.c b/kernel/syscall.c
+index 1800f20..a6d9fe7 100644
+--- a/kernel/syscall.c
++++ b/kernel/syscall.c
+@@ -103,6 +103,7 @@ extern uint64 sys_link(void);
+ extern uint64 sys_mkdir(void);
+ extern uint64 sys_close(void);
+ extern uint64 sys_sync(void);
++extern uint64 sys_trace(void);
+ 
+ // An array mapping syscall numbers from syscall.h
+ // to the function that handles the system call.
+@@ -130,9 +131,22 @@ static uint64 (*syscalls[])(void) = {
+   [SYS_mkdir]   = sys_mkdir,
+   [SYS_close]   = sys_close,
+   [SYS_sync]    = sys_sync,
++  [SYS_trace]   = sys_trace,
+   // clang-format on
+ };
+ 
++// lab 10: names of the system calls, for the trace output
++static char *syscall_names[] = {
++  [SYS_fork] "fork",     [SYS_exit] "exit",     [SYS_wait] "wait",
++  [SYS_pipe] "pipe",     [SYS_read] "read",     [SYS_kill] "kill",
++  [SYS_exec] "exec",     [SYS_fstat] "fstat",   [SYS_chdir] "chdir",
++  [SYS_dup] "dup",       [SYS_getpid] "getpid", [SYS_sbrk] "sbrk",
++  [SYS_pause] "pause",   [SYS_uptime] "uptime", [SYS_open] "open",
++  [SYS_write] "write",   [SYS_mknod] "mknod",   [SYS_unlink] "unlink",
++  [SYS_link] "link",     [SYS_mkdir] "mkdir",   [SYS_close] "close",
++  [SYS_sync] "sync",     [SYS_trace] "trace",
++};
++
+ void
+ syscall(void)
+ {
+@@ -144,6 +158,9 @@ syscall(void)
+     // Use num to lookup the system call function for num, call it,
+     // and store its return value in p->trapframe->a0
+     p->trapframe->a0 = syscalls[num]();
++    // lab 10: print after the call, so a0 already holds the return value
++    if ((p->trace_mask >> num) & 1)
++      printk("%d: syscall %s -> %d\n", p->pid, syscall_names[num], (int)p->trapframe->a0);
+   } else {
+     printk("%d %s: unknown sys call %d\n", p->pid, p->name, num);
+     p->trapframe->a0 = -1;
+diff --git a/kernel/syscall.h b/kernel/syscall.h
+index 5a4a39f..f66fb28 100644
+--- a/kernel/syscall.h
++++ b/kernel/syscall.h
+@@ -21,3 +21,4 @@
+ #define SYS_mkdir  20
+ #define SYS_close  21
+ #define SYS_sync   22
++#define SYS_trace  23
+diff --git a/kernel/sysproc.c b/kernel/sysproc.c
+index cd25557..26622d1 100644
+--- a/kernel/sysproc.c
++++ b/kernel/sysproc.c
+@@ -110,3 +110,15 @@ sys_uptime(void)
+   release(&tickslock);
+   return xticks;
+ }
++
++// lab 10: trace(mask) - remember which system calls of this
++// process (and of its future children) must be printed.
++uint64
++sys_trace(void)
++{
++  int mask;
++
++  argint(0, &mask);
++  myproc()->trace_mask = mask;
++  return 0;
++}
+diff --git a/user/trace.c b/user/trace.c
+new file mode 100644
+index 0000000..008a194
+--- /dev/null
++++ b/user/trace.c
+@@ -0,0 +1,22 @@
++// trace.c - trace <mask> <command> [args...]
++// Sets the trace mask of this process and then becomes <command>.
++// Bit N of the mask on = print every call of system call number N.
++#include "kernel/types.h"
++#include "kernel/stat.h"
++#include "user/user.h"
++
++int
++main(int argc, char *argv[])
++{
++  if(argc < 3 || argv[1][0] < '0' || argv[1][0] > '9'){
++    fprintf(2, "usage: trace <mask> <command> [args...]\n");
++    exit(1);
++  }
++  if(trace(atoi(argv[1])) < 0){
++    fprintf(2, "trace: the trace system call failed\n");
++    exit(1);
++  }
++  exec(argv[2], &argv[2]);        // exec keeps the process, so it keeps the mask
++  fprintf(2, "trace: exec %s failed\n", argv[2]);
++  exit(1);
++}
+diff --git a/user/user.h b/user/user.h
+index 29aad59..b8002ab 100644
+--- a/user/user.h
++++ b/user/user.h
+@@ -25,6 +25,7 @@ char *sys_sbrk(int, int);
+ int pause(int);
+ int uptime(void);
+ int sync(void);
++int trace(int);
+ 
+ // ulib.c
+ int stat(const char *, struct stat *);
+diff --git a/user/usys.pl b/user/usys.pl
+index 4d054e8..f9185b5 100755
+--- a/user/usys.pl
++++ b/user/usys.pl
+@@ -43,3 +43,4 @@ entry("sbrk");
+ entry("pause");
+ entry("uptime");
+ entry("sync");
++entry("trace");

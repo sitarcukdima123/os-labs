@@ -1,0 +1,112 @@
+===== PART 1: the race =====
+
+$ nproc
+2
+
+$ gcc -Wall -pthread -o race race.c
+
+$ for i in 1 2 3 4 5; do ./race; done
+counter = 1542416 (expected 2000000)
+counter = 1815880 (expected 2000000)
+counter = 1541261 (expected 2000000)
+counter = 1512146 (expected 2000000)
+counter = 1523546 (expected 2000000)
+
+$ objdump -d --no-show-raw-insn race | sed -n '/<add>:/,/ret/p'
+00000000000011a9 <add>:
+    11a9:	endbr64
+    11ad:	push   %rbp
+    11ae:	mov    %rsp,%rbp
+    11b1:	mov    %rdi,-0x18(%rbp)
+    11b5:	movl   $0x0,-0x4(%rbp)
+    11bc:	jmp    11d4 <add+0x2b>
+    11be:	mov    0x2e7b(%rip),%rax        # 4040 <counter>
+    11c5:	add    $0x1,%rax
+    11c9:	mov    %rax,0x2e70(%rip)        # 4040 <counter>
+    11d0:	addl   $0x1,-0x4(%rbp)
+    11d4:	cmpl   $0xf423f,-0x4(%rbp)
+    11db:	jle    11be <add+0x15>
+    11dd:	mov    $0x0,%eax
+    11e2:	pop    %rbp
+    11e3:	ret
+
+===== PART 2: mutex, then semaphore =====
+
+$ gcc -Wall -pthread -DUSE_MUTEX -o mutex race.c && for i in 1 2 3; do ./mutex; done
+counter = 2000000 (expected 2000000)
+counter = 2000000 (expected 2000000)
+counter = 2000000 (expected 2000000)
+
+$ gcc -Wall -pthread -DUSE_SEM=1 -o sem race.c && for i in 1 2 3; do ./sem; done
+counter = 2000000 (expected 2000000)
+counter = 2000000 (expected 2000000)
+counter = 2000000 (expected 2000000)
+
+$ gcc -Wall -pthread -DUSE_ATOMIC -o atomic race.c && for i in 1 2 3; do ./atomic; done
+counter = 2000000 (expected 2000000)
+counter = 2000000 (expected 2000000)
+counter = 2000000 (expected 2000000)
+
+$ for p in race mutex sem atomic; do echo "== $p"; time ./$p; done 2>&1
+== race
+counter = 1015714 (expected 2000000)
+real 0.006 s   user 0.010 s   sys 0.000 s
+== mutex
+counter = 2000000 (expected 2000000)
+real 0.162 s   user 0.186 s   sys 0.115 s
+== sem
+counter = 2000000 (expected 2000000)
+real 0.423 s   user 0.239 s   sys 0.372 s
+== atomic
+counter = 2000000 (expected 2000000)
+real 0.055 s   user 0.106 s   sys 0.000 s
+
+$ gcc -Wall -pthread -DUSE_SEM=2 -o sem2 race.c && for i in 1 2 3; do ./sem2; done
+counter = 1851408 (expected 2000000)
+counter = 1869291 (expected 2000000)
+counter = 1838917 (expected 2000000)
+
+===== PART 3: a semaphore as a signal =====
+
+$ gcc -Wall -pthread -o order order.c && ./order
+B: waiting for the message
+A: I wrote "hello"
+B: I read "hello"
+
+$ gcc -Wall -pthread -DSTART=1 -o order1 order.c && ./order1
+B: waiting for the message
+B: I read ""
+A: I wrote "hello"
+
+===== PART 4: a semaphore as a counter =====
+
+$ gcc -Wall -pthread -o parking parking.c && ./parking
+car 1 parks    (inside: 1)
+car 2 parks    (inside: 2)
+car 3 parks    (inside: 3)
+car 1 leaves   (inside: 2)
+car 2 leaves   (inside: 1)
+car 3 leaves   (inside: 0)
+car 4 parks    (inside: 1)
+car 5 parks    (inside: 2)
+car 6 parks    (inside: 3)
+car 6 leaves   (inside: 2)
+car 5 leaves   (inside: 1)
+car 4 leaves   (inside: 0)
+
+$ ./parking | awk -F'inside: ' '{ sub(/\)/, "", $2); if ($2 > max) max = $2 } END { print "largest value of inside:", max }'
+largest value of inside: 3
+
+$ gcc -Wall -pthread -DPLACES=1 -o parking1 parking.c && ./parking1
+car 1 parks    (inside: 1)
+car 1 leaves   (inside: 0)
+car 2 parks    (inside: 1)
+car 2 leaves   (inside: 0)
+car 3 parks    (inside: 1)
+car 3 leaves   (inside: 0)
+car 4 parks    (inside: 1)
+car 4 leaves   (inside: 0)
+car 5 parks    (inside: 1)
+car 5 leaves   (inside: 0)
+car 6 parks    (inside: 1)
+car 6 leaves   (inside: 0)

@@ -1,0 +1,83 @@
+$ ls
+.              1 1 1024
+..             1 1 1024
+README         2 2 2441
+cat            2 3 35408
+echo           2 4 34344
+forktest       2 5 17312
+grep           2 6 42768
+init           2 7 34800
+kill           2 8 34272
+ln             2 9 34064
+ls             2 10 41552
+sleep          2 11 34064
+args           2 12 34056
+mystat         2 13 34992
+find           2 14 37008
+mkdir          2 15 34312
+rm             2 16 34296
+sh             2 17 56136
+stressfs       2 18 35192
+usertests      2 19 202616
+grind          2 20 50536
+wc             2 21 36368
+zombie         2 22 33680
+logstress      2 23 36216
+forphan        2 24 35080
+dorphan        2 25 34520
+sync           2 26 33744
+console        3 27 0
+$ mkdir a
+$ ls a
+.              1 28 32
+..             1 1 1024
+$ mystat README . console a
+README: type=file ino=2 nlink=1 size=2441
+.: type=dir ino=1 nlink=2 size=1024
+console: type=device ino=27 nlink=1 size=0
+a: type=dir ino=28 nlink=1 size=32
+$ ln README r2
+$ mystat README r2
+README: type=file ino=2 nlink=2 size=2441
+r2: type=file ino=2 nlink=2 size=2441
+$ rm README
+$ mystat r2
+r2: type=file ino=2 nlink=1 size=2441
+$ cat r2 | wc
+48 336 2441 
+$ mystat nosuchfile README
+mystat: cannot stat nosuchfile
+mystat: cannot stat README
+$ mkdir averyveryverylongname
+$ ls
+.              1 1 1024
+..             1 1 1024
+averyveryveryl 1 29 32
+cat            2 3 35408
+echo           2 4 34344
+forktest       2 5 17312
+grep           2 6 42768
+init           2 7 34800
+kill           2 8 34272
+ln             2 9 34064
+ls             2 10 41552
+sleep          2 11 34064
+args           2 12 34056
+mystat         2 13 34992
+find           2 14 37008
+mkdir          2 15 34312
+rm             2 16 34296
+sh             2 17 56136
+stressfs       2 18 35192
+usertests      2 19 202616
+grind          2 20 50536
+wc             2 21 36368
+zombie         2 22 33680
+logstress      2 23 36216
+forphan        2 24 35080
+dorphan        2 25 34520
+sync           2 26 33744
+console        3 27 0
+a              1 28 32
+r2             2 2 2441
+$ 

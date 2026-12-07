@@ -1,0 +1,42 @@
+diff --git a/Makefile b/Makefile
+index 5286019..a1e5f53 100644
+--- a/Makefile
++++ b/Makefile
+@@ -145,6 +145,7 @@ UPROGS=\
+ 	$U/_find\
+ 	$U/_run\
+ 	$U/_pingpong\
++	$U/_trace\
+ 	$U/_mkdir\
+ 	$U/_rm\
+ 	$U/_sh\
+diff --git a/kernel/syscall.h b/kernel/syscall.h
+index 5a4a39f..f66fb28 100644
+--- a/kernel/syscall.h
++++ b/kernel/syscall.h
+@@ -21,3 +21,4 @@
+ #define SYS_mkdir  20
+ #define SYS_close  21
+ #define SYS_sync   22
++#define SYS_trace  23
+diff --git a/user/user.h b/user/user.h
+index 29aad59..b8002ab 100644
+--- a/user/user.h
++++ b/user/user.h
+@@ -25,6 +25,7 @@ char *sys_sbrk(int, int);
+ int pause(int);
+ int uptime(void);
+ int sync(void);
++int trace(int);
+ 
+ // ulib.c
+ int stat(const char *, struct stat *);
+diff --git a/user/usys.pl b/user/usys.pl
+index 4d054e8..f9185b5 100755
+--- a/user/usys.pl
++++ b/user/usys.pl
+@@ -43,3 +43,4 @@ entry("sbrk");
+ entry("pause");
+ entry("uptime");
+ entry("sync");
++entry("trace");

@@ -1,0 +1,90 @@
+===== PART 1: fork + exec + wait =====
+
+$ gcc -Wall -Wextra -o run run.c && ./run
+parent: my PID is 2867
+child: my PID is 2868, my parent is 2867
+total 40
+-rw-r--r-- 1 dima dima  1051 Dec  7 20:30 pipeline.c
+-rw-r--r-- 1 dima dima  1044 Dec  7 20:30 pipeline3.c
+-rw-r--r-- 1 dima dima   836 Dec  7 20:30 redirect.c
+-rwxrwxr-x 1 dima dima 16440 Dec  7 20:30 run
+-rw-r--r-- 1 dima dima  1168 Dec  7 20:30 run.c
+-rw-r--r-- 1 dima dima   811 Dec  7 20:30 zombie.c
+parent: child 2868 finished, exit status 0
+
+$ ./run date
+parent: my PID is 2869
+child: my PID is 2870, my parent is 2869
+Mon Dec  7 20:30:12 MSK 2026
+parent: child 2870 finished, exit status 0
+
+$ ./run nosuchprog
+parent: my PID is 2871
+child: my PID is 2872, my parent is 2871
+exec: No such file or directory
+parent: child 2872 finished, exit status 127
+
+===== PART 2: zombie =====
+
+$ gcc -Wall -Wextra -o zombie zombie.c
+
+$ ./zombie > zombie.log & sleep 2; Z=$(pgrep -P $!); ps -o pid,ppid,stat,cmd -p $!,$Z
+  PID  PPID STAT CMD
+ 2878  2857 S    ./zombie
+ 2880  2878 Z    [ls] <defunct>
+
+$ sleep 20; cat zombie.log; ps -o pid,ppid,stat,cmd -p $Z || echo "no process $Z any more"
+parent 2878: child 2880 started, now sleeping 20 s without wait
+total 64
+-rw-r--r-- 1 dima dima  1051 Dec  7 20:30 pipeline.c
+-rw-r--r-- 1 dima dima  1044 Dec  7 20:30 pipeline3.c
+-rw-r--r-- 1 dima dima   836 Dec  7 20:30 redirect.c
+-rwxrwxr-x 1 dima dima 16440 Dec  7 20:30 run
+-rw-r--r-- 1 dima dima  1168 Dec  7 20:30 run.c
+-rwxrwxr-x 1 dima dima 16400 Dec  7 20:30 zombie
+-rw-r--r-- 1 dima dima   811 Dec  7 20:30 zombie.c
+-rw-rw-r-- 1 dima dima    64 Dec  7 20:30 zombie.log
+parent: collected child 2880, status 0
+  PID  PPID STAT CMD
+no process 2880 any more
+
+===== PART 3: redirect =====
+
+$ gcc -Wall -Wextra -o redirect redirect.c && ./redirect
+child: open returned descriptor 1
+parent: ls finished with status 0, see out.txt
+
+$ head -4 out.txt
+total 80
+-rw-r--r-- 1 dima dima     0 Dec  7 20:30 out.txt
+-rw-r--r-- 1 dima dima  1051 Dec  7 20:30 pipeline.c
+-rw-r--r-- 1 dima dima  1044 Dec  7 20:30 pipeline3.c
+
+$ ls -l out.txt
+-rw-r--r-- 1 dima dima 517 Dec  7 20:30 out.txt
+
+===== PART 4: pipe =====
+
+$ gcc -Wall -Wextra -o pipeline pipeline.c && ./pipeline
+170
+
+$ ls /etc | wc -l
+170
+
+$ gcc -Wall -Wextra -DBROKEN -o pipeline_broken pipeline.c
+
+$ ./pipeline_broken & sleep 1; W=$(pgrep -P $!); ps -o pid,ppid,stat,cmd -p $!,$W
+  PID  PPID STAT CMD
+ 2911  2857 S    ./pipeline_broken
+ 2914  2911 S    wc -l
+
+$ kill $!; sleep 1; ps -o pid,ppid,stat,cmd -p $!,$W
+170
+  PID  PPID STAT CMD
+ 2914     1 Z    [wc] <defunct>
+
+$ gcc -Wall -Wextra -o pipeline3 pipeline3.c && ./pipeline3
+293
+
+$ ls /usr/bin | grep x | wc -l
+293

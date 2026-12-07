@@ -1,0 +1,96 @@
+===== PART 1: shared and racing =====
+
+$ nproc; gcc --version | head -1
+2
+gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0
+
+$ gcc -Wall -Wextra -pthread -o fire fire.c
+
+$ for i in 1 2 3 4 5; do ./fire; echo; done
+thread 2 sees counter = 0 at start
+thread 1 sees counter = 0 at start
+expected 2000000, got 1139987, lost 860013
+
+thread 1 sees counter = 0 at start
+thread 2 sees counter = 1000000 at start
+expected 2000000, got 2000000, lost 0
+
+thread 1 sees counter = 0 at start
+thread 2 sees counter = 812871 at start
+expected 2000000, got 1813229, lost 186771
+
+thread 1 sees counter = 0 at start
+thread 2 sees counter = 0 at start
+expected 2000000, got 1080416, lost 919584
+
+thread 1 sees counter = 0 at start
+thread 2 sees counter = 0 at start
+expected 2000000, got 1111250, lost 888750
+
+
+$ for i in $(seq 1 40); do ./fire | grep "thread 2"; done | sort | uniq -c | sort -rn | head -8
+     11 thread 2 sees counter = 1000000 at start
+      2 thread 2 sees counter = 0 at start
+      1 thread 2 sees counter = 972092 at start
+      1 thread 2 sees counter = 906240 at start
+      1 thread 2 sees counter = 883301 at start
+      1 thread 2 sees counter = 817265 at start
+      1 thread 2 sees counter = 71795 at start
+      1 thread 2 sees counter = 684263 at start
+
+$ objdump -d --no-show-raw-insn fire | sed -n '/<work>:/,/ret/p'
+00000000000011a9 <work>:
+    11a9:	endbr64
+    11ad:	push   %rbp
+    11ae:	mov    %rsp,%rbp
+    11b1:	sub    $0x20,%rsp
+    11b5:	mov    %rdi,-0x18(%rbp)
+    11b9:	mov    -0x18(%rbp),%rax
+    11bd:	mov    %rax,-0x8(%rbp)
+    11c1:	mov    0x2e50(%rip),%rdx        # 4018 <counter>
+    11c8:	mov    -0x8(%rbp),%rax
+    11cc:	mov    %rax,%rsi
+    11cf:	lea    0xe32(%rip),%rax        # 2008 <_IO_stdin_used+0x8>
+    11d6:	mov    %rax,%rdi
+    11d9:	mov    $0x0,%eax
+    11de:	call   1090 <printf@plt>
+    11e3:	movl   $0x0,-0xc(%rbp)
+    11ea:	jmp    1202 <work+0x59>
+    11ec:	mov    0x2e25(%rip),%rax        # 4018 <counter>
+    11f3:	add    $0x1,%rax
+    11f7:	mov    %rax,0x2e1a(%rip)        # 4018 <counter>
+    11fe:	addl   $0x1,-0xc(%rbp)
+    1202:	cmpl   $0xf423f,-0xc(%rbp)
+    1209:	jle    11ec <work+0x43>
+    120b:	mov    $0x0,%eax
+    1210:	leave
+    1211:	ret
+
+===== PART 2: make it worse =====
+
+$ gcc -Wall -Wextra -pthread -DTHREADS=4 -o fire4 fire.c
+
+$ for i in 1 2 3 4 5; do ./fire4 | tail -1; done
+expected 4000000, got 3820906, lost 179094
+expected 4000000, got 3116522, lost 883478
+expected 4000000, got 1603518, lost 2396482
+expected 4000000, got 3075986, lost 924014
+expected 4000000, got 3109259, lost 890741
+
+$ for p in fire fire4; do for i in $(seq 1 10); do ./$p | tail -1; done | awk -v p=$p "{ e=\$2; s+=\$6 } END { printf \"%s: average lost %d of %d (%.1f %%)\\n\", p, s/NR, e, 100*s/NR/e }"; done
+fire: average lost 644927 of 2000000 (32.2 %)
+fire4: average lost 1781769 of 4000000 (44.5 %)
+
+$ gcc -Wall -Wextra -pthread -O2 -o fire_O2 fire.c && for i in 1 2 3; do ./fire_O2 | tail -1; done
+expected 2000000, got 2000000, lost 0
+expected 2000000, got 2000000, lost 0
+expected 2000000, got 2000000, lost 0
+
+$ objdump -d --no-show-raw-insn fire_O2 | sed -n '/<work>:/,/ret/p' | grep -B1 -A1 counter
+    1264:	sub    $0x8,%rsp
+    1268:	mov    0x2da9(%rip),%rcx        # 4018 <counter>
+    126f:	mov    %rdi,%rdx
+--
+    1285:	xor    %eax,%eax
+    1287:	addq   $0xf4240,0x2d86(%rip)        # 4018 <counter>
+    1292:	add    $0x8,%rsp

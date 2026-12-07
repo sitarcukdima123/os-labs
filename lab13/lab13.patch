@@ -1,0 +1,315 @@
+diff --git a/Makefile b/Makefile
+index a1e5f53..da1ec98 100644
+--- a/Makefile
++++ b/Makefile
+@@ -28,7 +28,8 @@ OBJS = \
+   $K/sysfile.o \
+   $K/kernelvec.o \
+   $K/plic.o \
+-  $K/virtio_disk.o
++  $K/virtio_disk.o \
++  $K/sem.o
+ 
+ # riscv64-unknown-elf- or riscv64-linux-gnu-
+ # perhaps in /opt/riscv/bin
+@@ -146,6 +147,8 @@ UPROGS=\
+ 	$U/_run\
+ 	$U/_pingpong\
+ 	$U/_trace\
++	$U/_semtest\
++	$U/_mix\
+ 	$U/_mkdir\
+ 	$U/_rm\
+ 	$U/_sh\
+diff --git a/kernel/defs.h b/kernel/defs.h
+index 0ae6896..534649d 100644
+--- a/kernel/defs.h
++++ b/kernel/defs.h
+@@ -78,6 +78,9 @@ int             printk(char*, ...) __attribute__ ((format (printf, 1, 2)));
+ void            panic(char*) __attribute__((noreturn));
+ void            printkinit(void);
+ 
++// sem.c (lab 13)
++void            seminit(void);
++
+ // proc.c
+ int             cpuid(void);
+ void            kexit(int);
+diff --git a/kernel/main.c b/kernel/main.c
+index df58e32..5c7a9f6 100644
+--- a/kernel/main.c
++++ b/kernel/main.c
+@@ -20,6 +20,7 @@ main()
+     kvminit();          // create kernel page table
+     kvminithart();      // turn on paging
+     procinit();         // process table
++    seminit();          // lab 13: kernel semaphores
+     trapinit();         // trap vectors
+     trapinithart();     // install kernel trap vector
+     plicinit();         // set up interrupt controller
+diff --git a/kernel/sem.c b/kernel/sem.c
+new file mode 100644
+index 0000000..397f836
+--- /dev/null
++++ b/kernel/sem.c
+@@ -0,0 +1,98 @@
++// sem.c - lab 13: counting semaphores in the kernel.
++// NSEM semaphores, numbered 0..NSEM-1, shared by all processes.
++// A semaphore is a number, a spinlock that protects it, and the
++// sleep/wakeup functions of the kernel for the processes that wait.
++
++#include "types.h"
++#include "param.h"
++#include "memlayout.h"
++#include "riscv.h"
++#include "spinlock.h"
++#include "proc.h"
++#include "defs.h"
++
++#define NSEM 8
++
++struct sem {
++  struct spinlock lock;
++  int value;
++};
++
++static struct sem sems[NSEM];
++
++void
++seminit(void)
++{
++  for (int i = 0; i < NSEM; i++) {
++    initlock(&sems[i].lock, "sem");
++    sems[i].value = 0;
++  }
++}
++
++static struct sem *
++getsem(int id)
++{
++  if (id < 0 || id >= NSEM)
++    return 0;
++  return &sems[id];
++}
++
++// sem_init(id, value)
++uint64
++sys_sem_init(void)
++{
++  int id, value;
++  struct sem *s;
++
++  argint(0, &id);
++  argint(1, &value);
++  if ((s = getsem(id)) == 0 || value < 0)
++    return -1;
++  acquire(&s->lock);
++  s->value = value;
++  release(&s->lock);
++  return 0;
++}
++
++// sem_down(id): take one unit; if there is none, sleep until sem_up.
++uint64
++sys_sem_down(void)
++{
++  int id;
++  struct sem *s;
++
++  argint(0, &id);
++  if ((s = getsem(id)) == 0)
++    return -1;
++  acquire(&s->lock);
++  while (s->value == 0) {        // while, not if: test again after waking up
++    if (killed(myproc())) {
++      release(&s->lock);
++      return -1;
++    }
++    sleep_prepare(s);            // register the channel while holding the lock,
++    release(&s->lock);           // so a sem_up in between is not lost,
++    sleep();                     // then sleep without holding the spinlock
++    acquire(&s->lock);
++  }
++  s->value--;
++  release(&s->lock);
++  return 0;
++}
++
++// sem_up(id): give one unit back and wake the processes that wait.
++uint64
++sys_sem_up(void)
++{
++  int id;
++  struct sem *s;
++
++  argint(0, &id);
++  if ((s = getsem(id)) == 0)
++    return -1;
++  acquire(&s->lock);
++  s->value++;
++  wakeup(s);
++  release(&s->lock);
++  return 0;
++}
+diff --git a/kernel/syscall.c b/kernel/syscall.c
+index a6d9fe7..2336a65 100644
+--- a/kernel/syscall.c
++++ b/kernel/syscall.c
+@@ -104,6 +104,9 @@ extern uint64 sys_mkdir(void);
+ extern uint64 sys_close(void);
+ extern uint64 sys_sync(void);
+ extern uint64 sys_trace(void);
++extern uint64 sys_sem_init(void);
++extern uint64 sys_sem_down(void);
++extern uint64 sys_sem_up(void);
+ 
+ // An array mapping syscall numbers from syscall.h
+ // to the function that handles the system call.
+@@ -132,6 +135,9 @@ static uint64 (*syscalls[])(void) = {
+   [SYS_close]   = sys_close,
+   [SYS_sync]    = sys_sync,
+   [SYS_trace]   = sys_trace,
++  [SYS_sem_init] = sys_sem_init,
++  [SYS_sem_down] = sys_sem_down,
++  [SYS_sem_up]   = sys_sem_up,
+   // clang-format on
+ };
+ 
+@@ -145,6 +151,7 @@ static char *syscall_names[] = {
+   [SYS_write] "write",   [SYS_mknod] "mknod",   [SYS_unlink] "unlink",
+   [SYS_link] "link",     [SYS_mkdir] "mkdir",   [SYS_close] "close",
+   [SYS_sync] "sync",     [SYS_trace] "trace",
++  [SYS_sem_init] "sem_init", [SYS_sem_down] "sem_down", [SYS_sem_up] "sem_up",
+ };
+ 
+ void
+diff --git a/kernel/syscall.h b/kernel/syscall.h
+index f66fb28..f347cba 100644
+--- a/kernel/syscall.h
++++ b/kernel/syscall.h
+@@ -22,3 +22,6 @@
+ #define SYS_close  21
+ #define SYS_sync   22
+ #define SYS_trace  23
++#define SYS_sem_init 24
++#define SYS_sem_down 25
++#define SYS_sem_up   26
+diff --git a/user/mix.c b/user/mix.c
+new file mode 100644
+index 0000000..d8a1461
+--- /dev/null
++++ b/user/mix.c
+@@ -0,0 +1,32 @@
++// mix.c - two processes print 5 lines each, ONE LETTER PER write().
++//   mix       : no lock, the letters of the two processes can mix
++//   mix lock  : semaphore 3 (start value 1) is a lock around each line
++#include "kernel/types.h"
++#include "user/user.h"
++
++void
++print_lines(char *line, int uselock)
++{
++  for(int k = 0; k < 5; k++){
++    if(uselock)
++      sem_down(3);                 // enter: only one process prints a line
++    for(char *c = line; *c; c++)
++      write(1, c, 1);
++    if(uselock)
++      sem_up(3);                   // leave: the other may print
++  }
++}
++
++int
++main(int argc, char *argv[])
++{
++  int uselock = (argc > 1 && strcmp(argv[1], "lock") == 0);
++  sem_init(3, 1);
++  if(fork() == 0){
++    print_lines("xxxxxxxxxxxxxxxxxxxxxxxxx\n", uselock);
++    exit(0);
++  }
++  print_lines("OOOOOOOOOOOOOOOOOOOOOOOOO\n", uselock);
++  wait(0);
++  exit(0);
++}
+diff --git a/user/semtest.c b/user/semtest.c
+new file mode 100644
+index 0000000..1e05b61
+--- /dev/null
++++ b/user/semtest.c
+@@ -0,0 +1,50 @@
++// semtest.c - checks for the kernel semaphores of lab 13.
++//  test 1: order     - semaphore 0 starts at 0, the child must wait for the parent
++//  test 2: ping-pong - semaphores 1 and 2 pass the turn between two processes
++//  test 3: errors    - a wrong id must be refused with -1
++#include "kernel/types.h"
++#include "user/user.h"
++
++int
++main(void)
++{
++  // test 1
++  if(sem_init(0, 0) < 0){
++    printf("semtest: sem_init failed\n");
++    exit(1);
++  }
++  int t0 = uptime();
++  if(fork() == 0){
++    sem_down(0);                     // value 0: sleep until the parent posts
++    printf("child: woke up after %d ticks, after the parent\n", uptime() - t0);
++    exit(0);
++  }
++  pause(20);                         // the child is asleep all this time
++  printf("parent: 20 ticks passed, now sem_up(0)\n");
++  sem_up(0);
++  wait(0);
++
++  // test 2
++  sem_init(1, 1);                    // ping may go first
++  sem_init(2, 0);                    // pong must wait
++  if(fork() == 0){
++    for(int i = 1; i <= 3; i++){
++      sem_down(2);
++      printf("    pong %d\n", i);
++      sem_up(1);
++    }
++    exit(0);
++  }
++  for(int i = 1; i <= 3; i++){
++    sem_down(1);
++    printf("ping %d\n", i);
++    sem_up(2);
++  }
++  wait(0);
++
++  // test 3
++  printf("bad ids: sem_init(8,1)=%d sem_down(-1)=%d sem_up(100)=%d\n",
++         sem_init(8, 1), sem_down(-1), sem_up(100));
++  printf("semtest: OK\n");
++  exit(0);
++}
+diff --git a/user/user.h b/user/user.h
+index b8002ab..6085a31 100644
+--- a/user/user.h
++++ b/user/user.h
+@@ -26,6 +26,9 @@ int pause(int);
+ int uptime(void);
+ int sync(void);
+ int trace(int);
++int sem_init(int, int);  // lab 13: id 0..7, start value
++int sem_down(int);       // lab 13: take one unit or sleep
++int sem_up(int);         // lab 13: give one unit back
+ 
+ // ulib.c
+ int stat(const char *, struct stat *);
+diff --git a/user/usys.pl b/user/usys.pl
+index f9185b5..4c77cee 100755
+--- a/user/usys.pl
++++ b/user/usys.pl
+@@ -44,3 +44,6 @@ entry("pause");
+ entry("uptime");
+ entry("sync");
+ entry("trace");
++entry("sem_init");
++entry("sem_down");
++entry("sem_up");

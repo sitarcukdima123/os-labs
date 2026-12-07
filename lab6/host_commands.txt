@@ -1,0 +1,65 @@
+
+$ grep -n "T_DIR\|T_FILE\|T_DEVICE" kernel/stat.h
+1:#define T_DIR    1 // Directory
+2:#define T_FILE   2 // File
+3:#define T_DEVICE 3 // Device
+
+$ grep -n "_mystat\|_find" Makefile
+144:	$U/_mystat\
+145:	$U/_find\
+
+$ grep -n "nlink" kernel/sysfile.c
+145:  if (ip->nlink >= NLINK_MAX) {
+151:  ip->nlink++;
+158:  // dp may have been unlinked while we resolved it; linking into an
+160:  // dropping ip->nlink).  create() has the same guard.
+161:  if (dp->nlink == 0) {
+178:  ip->nlink--;
+202:sys_unlink(void)
+220:  // Cannot unlink "." or "..".
+228:  if (ip->nlink < 1)
+229:    panic("unlink: nlink < 1");
+237:    panic("unlink: writei");
+239:    dp->nlink--;
+244:  ip->nlink--;
+269:  if (dp->nlink == 0) {
+274:  // a new directory's ".." would push dp->nlink past its maximum
+275:  if (type == T_DIR && dp->nlink >= NLINK_MAX) {
+297:  ip->nlink = 1;
+301:    // No ip->nlink++ for ".": avoid cyclic ref count.
+311:    dp->nlink++; // for ".."
+321:  ip->nlink = 0;
+
+$ grep -n "nlink" kernel/fs.c
+238:  dip->nlink = ip->nlink;
+311:    ip->nlink = dip->nlink;
+354:  // Last reference of an unlinked inode?  Capture dev/inum before ref--,
+357:  int last = (ip->ref == 1 && ip->valid && ip->nlink == 0);
+395:    if (dip->type != 0 && dip->nlink == 0) { // is an orphaned inode
+501:  st->nlink = ip->nlink;
+707:    if (ip->nlink == 0) {
+
+$ sed -n '/^struct dinode/,/^};/p' kernel/fs.h
+struct dinode {
+  short type;              // File type
+  short major;             // Major device number (T_DEVICE only)
+  short minor;             // Minor device number (T_DEVICE only)
+  short nlink;             // Number of links to inode in file system
+  uint size;               // Size of file (bytes)
+  uint addrs[NDIRECT + 1]; // Data block addresses
+};
+
+$ grep -n "define BSIZE\|define NDIRECT\|define NINDIRECT\|define MAXFILE\|define DIRSIZ" kernel/fs.h
+5:#define BSIZE   1024 // block size
+26:#define NDIRECT   12
+27:#define NINDIRECT (BSIZE / sizeof(uint))
+28:#define MAXFILE   (NDIRECT + NINDIRECT)
+54:#define DIRSIZ 14
+
+$ grep -n "define FSSIZE\|define NINODES\|define LOGBLOCKS\|define NOFILE" kernel/param.h
+3:#define NOFILE      16                // open files per process
+10:#define LOGBLOCKS   (MAXOPBLOCKS * 3) // max data blocks in on-disk log
+12:#define FSSIZE      2000              // size of file system in blocks
+
+$ make fs.img 2>&1 | grep nmeta
+nmeta 47 (boot, super, log blocks 31, inode blocks 13, bitmap blocks 1) blocks 1953 total 2000
